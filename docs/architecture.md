@@ -89,9 +89,39 @@ promptreceipts is a **single static binary** (Go; see ADR 0001) so it works in r
 - **Tools-available capture** — useful in theory, noise risk in practice with ~100 always-loaded tools.
 - **Outcome linking** (tests passed, merged clean, rework) — only if it comes free and bite-size; prompt review isn't a code-review replacement.
 
+## Decisions (2026-12-24)
+
+- **Adapters:** build both OpenCode and Copilot adapters in parallel; test
+  with OpenCode first. While speccing, capture the nuances of both use cases
+  — including orchestrated workflows where multiple coders work in different
+  worktrees/branches (similar to multiple PRs under one story).
+- **Build vs borrow:** borrow capture where possible. Sit on existing capture
+  technology (Entire/SpecStory class tools) rather than parsing every
+  harness ourselves, to avoid maintaining many format skews and to inherit
+  upstream features. Package/bundle it with the binary if feasible.
+- **Redaction:** categories include passwords, keys, connection strings,
+  usernames, hostnames. Typed placeholders where formats are standard and
+  easily distinguished; a generic type is acceptable where they are not —
+  typing is helpful, not the core feature. Testing bar is high: a large
+  corpus of secret-bearing prompts; exact threshold to be set once the
+  corpus exists.
+- **Hook when capture is missing:** warn only, never fail the commit (small
+  manual commits from another machine must not be blocked). Warning should
+  be attention-getting; exact mechanism TBD.
+- **Schema:** derive from overlaps between supported capture tools; where
+  they disagree is where real decisions are needed and should be escalated
+  to the maintainer. Agent proposes, maintainer approves.
+- **Squash/rebase:** losing some log linkage on squash merge is acceptable
+  in v1 — prompts still live in the PR. Repointing references to the
+  squashed commit is a phase-2 nicety if feasible.
+- **Retention:** local logs need not live longer than ~30 days.
+- **Review table:** short conversation identifier, the prompt, agent/model
+  (effort level in parentheses), and optionally reasoning-tail info.
+
 ## Open questions
 
-- Exact redaction category list and the test-corpus pass bar required before trusting it at work.
-- Hook behavior when capture isn't set up: warn only, or fail the commit?
-- Retention: how long logs live, and who can read whose prompts at work.
-- Normalized schema details: which optional fields each adapter can actually supply today.
+- Exact redaction corpus threshold required before trusting at work.
+- How the missing-capture warning gets attention without blocking.
+- Visibility policy: who can read whose prompt logs in a team setting, and
+  whether that policy is needed before a pilot or after proof of concept.
+- Normalized schema details where capture tools disagree.
