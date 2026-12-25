@@ -1,6 +1,6 @@
 # promptreceipts — Architecture & Implementation Strategy
 
-*Status: design settled enough to build a v1 proof of concept. Human-driven work review is the primary use case; the home/Pliffy agent use case extends it later.*
+*Status: design settled enough to build a v1 proof of concept. Human-driven work review is the primary use case; the agent-orchestrated use case extends it later.*
 
 ## The idea in one paragraph
 
@@ -20,8 +20,8 @@ Capture every prompt a human types into a coding agent, redact anything sensitiv
 
 There are two environments to support, so capture is an adapter layer rather than a single integration:
 
-- **Work:** VS Code / GitHub Copilot, with Azure DevOps as the hosting/PR platform.
-- **Home:** OpenCode.
+- **VS Code / GitHub Copilot**, with Azure DevOps as a hosting/PR platform.
+- **OpenCode.**
 - **Also planned:** Claude Code (needs a tester who uses it).
 
 Each adapter reads its harness's local session data and normalizes it into one shared schema. Existing open-source capture tools (Entire, SpecStory) already solve much of the capture half and both redact secrets by default; the adapter layer is designed so it can sit on top of either rather than reinventing session parsing. Upstream contributions for extra metrics are explicitly *not* a v1 dependency (see Back pocket).
@@ -72,7 +72,7 @@ A review skill reads the log for a PR (via the deterministic extractor script, n
 - Evaluation against **acceptance criteria**: the skill resolves criteria from the PR's linked user story (Azure DevOps at work) using other skills/context available to it, and **asks the human directly** if it cannot resolve them.
 - **Sensitive-information detection as a criterion:** if something slipped through redaction, the reviewing agent flags it — type and location only, never quoting the secret into a finding (that would copy it somewhere more visible) — triggering the rotate-and-scrub workflow, and the shape becomes a new redaction test case.
 - A **triage verdict**: no action / follow-up code review / suggest rework. Code review still happens regardless; prompt review decides where extra scrutiny pays off.
-- In the home/Pliffy case, the same review produces follow-up findings (needs-Joseph style) when prompts need enhancing, with a specialized orchestration-aware skill later.
+- In the agent-orchestrated case, the same review produces follow-up findings for the human owner when prompts need enhancing, with a specialized orchestration-aware skill later.
 
 ## Distribution
 
@@ -80,7 +80,7 @@ promptreceipts is a **single static binary** (Go; see ADR 0001) so it works in r
 
 ## V1 scope
 
-**In:** both capture adapters (Copilot/Azure DevOps and OpenCode), redaction with test corpus, post-commit hook + notes/shadow-ref transport, deterministic extractor, example PR pipelines (Azure DevOps + GitHub), review skill with prompt/model table, acceptance-criteria evaluation, sensitive-info criterion, triage verdicts.
+**In:** the capture adapters (Copilot/Azure DevOps and OpenCode), redaction with test corpus, post-commit hook + notes/shadow-ref transport, deterministic extractor, example PR pipelines (Azure DevOps + GitHub), review skill with prompt/model table, acceptance-criteria evaluation, sensitive-info criterion, triage verdicts.
 
 **Out (back pocket, post-v1):**
 
