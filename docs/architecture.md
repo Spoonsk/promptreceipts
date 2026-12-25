@@ -76,7 +76,7 @@ A review skill reads the log for a PR (via the deterministic extractor script, n
 
 ## Distribution
 
-promptreceipts ships as an npm package, installed as a **dev dependency pinned per repo** — not a global install. Redaction rules are security-critical, so every developer and every CI pipeline must run the exact same version, upgraded through reviewed pull requests. `npx promptreceipts init` is the convenience entry point: it adds the dev dependency, wires the git hooks (via the package `prepare` script), and writes the repo config. Capture adapters are subpath exports / optional peer dependencies, so a repo only installs the adapter for the harness it uses.
+promptreceipts is a **single static binary** (Go; see ADR 0001) so it works in repos of any stack with no runtime assumptions. Redaction rules are security-critical, so the version is **pinned per repo** — never a global install — and upgraded through reviewed pull requests. Thin wrappers carry the pin per ecosystem: npm dev dependency for Node repos, pip package for Python, config pin for everything else. `init` (`npx promptreceipts init` or the binary) installs the wrapper/pin, wires the git hooks, and writes repo config. Capture adapters live in the binary behind subcommands, so a repo only enables the harness it uses.
 
 ## V1 scope
 
