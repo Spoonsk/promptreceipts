@@ -106,8 +106,9 @@ promptreceipts is a **single static binary** (Go; see ADR 0001) so it works in r
   corpus of secret-bearing prompts; exact threshold to be set once the
   corpus exists.
 - **Hook when capture is missing:** warn only, never fail the commit (small
-  manual commits from another machine must not be blocked). Warning should
-  be attention-getting; exact mechanism TBD.
+  manual commits from another machine must not be blocked). Two warnings in
+  tandem: a terminal banner on commit, and the PR showing "no prompt log
+  attached" (visible to the reviewer, not just the author).
 - **Schema:** derive from overlaps between supported capture tools; where
   they disagree is where real decisions are needed and should be escalated
   to the maintainer. Agent proposes, maintainer approves.
@@ -115,13 +116,14 @@ promptreceipts is a **single static binary** (Go; see ADR 0001) so it works in r
   in v1 — prompts still live in the PR. Repointing references to the
   squashed commit is a phase-2 nicety if feasible.
 - **Retention:** local logs need not live longer than ~30 days.
+- **Visibility:** anyone who can read the repo can read the prompts — that
+  is precisely why redaction is critical, and adopters must be ready for it.
+  Privacy/opt-out concerns are understood but explicitly deferred; no
+  policy needed before proof of concept.
 - **Review table:** short conversation identifier, the prompt, agent/model
   (effort level in parentheses), and optionally reasoning-tail info.
 
 ## Open questions
 
 - Exact redaction corpus threshold required before trusting at work.
-- How the missing-capture warning gets attention without blocking.
-- Visibility policy: who can read whose prompt logs in a team setting, and
-  whether that policy is needed before a pilot or after proof of concept.
 - Normalized schema details where capture tools disagree.
