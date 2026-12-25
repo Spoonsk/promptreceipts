@@ -1,0 +1,97 @@
+# promptreceipts — Architecture & Implementation Strategy
+
+*Status: design settled enough to build a v1 proof of concept. Human-driven work review is the primary use case; the home/Pliffy agent use case extends it later.*
+
+## The idea in one paragraph
+
+Capture every prompt a human types into a coding agent, redact anything sensitive before it is stored, attach the resulting log to the commits it produced so it travels with the code, surface it on the pull request, and review it — prompt and model first — against the acceptance criteria for the work. The review never blocks a PR and never replaces code review. It is a triage gate: does this warrant a follow-up code review, or a suggestion to rework? The point is coaching and signal — did the person give the agent the context it needed, point it at the right systems, and pick an appropriate model?
+
+## Design principles
+
+- **Human work first.** Build for reviewing human prompts at work. The agent-orchestrated home use case reuses the same machinery, treating the orchestrator as the "human" when it prompts subagents.
+- **Security beats detail.** The raw prompt is never stored. Only the redacted prompt exists. Losing some prompt detail is fine; leaking a credential into a repo is not.
+- **Deterministic where possible.** Capture, redaction, transport, and extraction are scripts and hooks, not agent judgment. The agent only does the review itself.
+- **Transport travels with commits; presentation is optional.** The log lives in git, attached to commits. Rendering it into a PR is a presentation layer that can differ per platform — or be skipped entirely, since the review skill can read the log directly.
+- **Advisory, trust-based.** Authors can edit their own log (useful for self-redaction; you can't fake knowledge the review would catch). No tamper-proofing machinery in v1.
+
+## Architecture
+
+### 1. Capture adapters (both platforms, one schema)
+
+There are two environments to support, so capture is an adapter layer rather than a single integration:
+
+- **Work:** VS Code / GitHub Copilot, with Azure DevOps as the hosting/PR platform.
+- **Home:** OpenCode.
+- **Also planned:** Claude Code (needs a tester who uses it).
+
+Each adapter reads its harness's local session data and normalizes it into one shared schema. Existing open-source capture tools (Entire, SpecStory) already solve much of the capture half and both redact secrets by default; the adapter layer is designed so it can sit on top of either rather than reinventing session parsing. Upstream contributions for extra metrics are explicitly *not* a v1 dependency (see Back pocket).
+
+**What counts as a prompt:** anything a human types in — initial requests, follow-ups, corrections, retries. Prompts from the same conversation stay grouped together, because the conversational chain is the context: a follow-up like "you used the wrong database" only makes sense after the prompt that pointed at a server and asked the agent to find the database.
+
+**Core schema** (every adapter must produce):
+
+- Redacted prompt text
+- Model, human-readable name + version (e.g. Sonnet vs Opus, 5.5 vs 5.6)
+- Conversation/session grouping and ordering, timestamps
+
+**Optional fields** (filled in when the harness exposes them): reasoning effort, files changed, token/context metrics, outcomes. The schema leaves room for these from day one so adding them later is an extension, not a redesign. Model *availability* doesn't need capturing — in both environments we know exactly which models people can pick, so "used a weak model" is a fair, checkable critique.
+
+### 2. Redaction — before anything is stored
+
+This is the load-bearing security decision. Prompts routinely contain passwords, API keys, connection strings, and sensitive usernames, and anything written into a repo should be treated as permanent: git notes are mutable at the tip, but old versions persist in history and in every clone. A leaked secret means rotate first, scrub second.
+
+So redaction happens at capture time, before the log is written anywhere:
+
+- **Typed placeholders** preserve the review signal without the value: `[REDACTED:connection-string]` still shows the person knew where the database lives; `[REDACTED:api-key]` still shows they set the agent up to test locally. The reviewer never needs the secret itself.
+- **Fail-closed:** if redaction can't run or can't classify something, the log entry doesn't get written — it quarantines locally and warns the human. Never "store anyway."
+- **Recall over precision:** a false positive slightly mangles a prompt; a false negative means a credential rotation.
+- **Hammered test corpus:** many, many synthetic prompts containing fake secrets in every shape people actually paste them — bare passwords, "the password is…", `.env` dumps, JSON config, curl headers, base64, tool output echoing environment variables — plus near-misses (commit SHAs, UUIDs, example keys) to measure false positives. Every miss found later becomes a permanent corpus case.
+- **Defense in depth:** capture-time redaction, a second independent scan at push time, server-side secret scanning as backstop, and sensitive-information detection as a review criterion (below). Audit logging records *that* something was redacted and its type — never the value.
+
+### 3. Transport — the log travels with the commits
+
+- A **post-commit hook** (installed per repo) takes the prompt log entries since the author's previous commit on the branch and attaches them to the new commit. The commit message itself stays clean: a trailer carries identifiers (session IDs, model, prompt count, hash), and the full redacted transcript lives in **git notes / shadow refs** alongside the commit.
+- Notes/shadow refs are pushed and fetched explicitly (configured refspecs from the install step), so the log is available wherever the code is, without polluting branch history.
+- **Missing log = a finding.** If a PR arrives with no prompt log, that's something to follow up on with the engineer — usually an install/hook problem. The hook should at minimum warn in the terminal when prompts aren't being stored. Company-wide this is opt-in culture; a team can enforce it manually at review time.
+- Session-to-commit linking edge cases (squash merges, rebases, amends, multiple sessions per commit, commits with no session) are handled by the deterministic collector, with the trailer hash as the anchor.
+
+### 4. PR presentation — example pipelines per platform
+
+Rendering into the PR is optional presentation, provided as example pipeline files people can adopt:
+
+- **Azure DevOps:** a pipeline YAML template (kept in its own generally-available repo, attachable to any repository) that runs on PR creation/update, reads the log for the PR's commit range via the deterministic script, and creates or updates a PR comment with the prompt/model table.
+- **GitHub:** the equivalent example as a GitHub Actions workflow that posts/updates the same table as a PR comment.
+
+No server-side install or webhook service to authenticate across hosting providers — the pipeline runs inside each platform's own CI, with that platform's own credentials. And because the review skill can read the log straight from git, the whole presentation layer can be skipped without losing the review.
+
+### 5. Review — prompt + model first, human in the loop
+
+A review skill reads the log for a PR (via the deterministic extractor script, not by scraping the PR description) and produces:
+
+- An **easily reviewable table**: prompt (redacted), model + version, conversation grouping — the human-scannable summary.
+- Evaluation against **acceptance criteria**: the skill resolves criteria from the PR's linked user story (Azure DevOps at work) using other skills/context available to it, and **asks the human directly** if it cannot resolve them.
+- **Sensitive-information detection as a criterion:** if something slipped through redaction, the reviewing agent flags it — type and location only, never quoting the secret into a finding (that would copy it somewhere more visible) — triggering the rotate-and-scrub workflow, and the shape becomes a new redaction test case.
+- A **triage verdict**: no action / follow-up code review / suggest rework. Code review still happens regardless; prompt review decides where extra scrutiny pays off.
+- In the home/Pliffy case, the same review produces follow-up findings (needs-Joseph style) when prompts need enhancing, with a specialized orchestration-aware skill later.
+
+## Distribution
+
+promptreceipts ships as an npm package, installed as a **dev dependency pinned per repo** — not a global install. Redaction rules are security-critical, so every developer and every CI pipeline must run the exact same version, upgraded through reviewed pull requests. `npx promptreceipts init` is the convenience entry point: it adds the dev dependency, wires the git hooks (via the package `prepare` script), and writes the repo config. Capture adapters are subpath exports / optional peer dependencies, so a repo only installs the adapter for the harness it uses.
+
+## V1 scope
+
+**In:** both capture adapters (Copilot/Azure DevOps and OpenCode), redaction with test corpus, post-commit hook + notes/shadow-ref transport, deterministic extractor, example PR pipelines (Azure DevOps + GitHub), review skill with prompt/model table, acceptance-criteria evaluation, sensitive-info criterion, triage verdicts.
+
+**Out (back pocket, post-v1):**
+
+- **Reasoning capture.** Potentially useful for explaining where a model misunderstood, but lots of stored text and review tokens, and it widens the redaction surface (reasoning repeats secrets back). If/when added: store only the *tail* of the reasoning (e.g. last ~180 characters, configurable; 0/−1 = whole message) — often enough to recover what question a follow-up prompt is answering.
+- **Peak-context / compaction metrics** and upstream PRs to capture tools to get them. The motivating pattern (one session forever, repeated auto-compaction) is real, but v1 doesn't pin the build on other maintainers merging anything. Prompts and models are what matter first.
+- **Tools-available capture** — useful in theory, noise risk in practice with ~100 always-loaded tools.
+- **Outcome linking** (tests passed, merged clean, rework) — only if it comes free and bite-size; prompt review isn't a code-review replacement.
+
+## Open questions
+
+- Exact redaction category list and the test-corpus pass bar required before trusting it at work.
+- Hook behavior when capture isn't set up: warn only, or fail the commit?
+- Retention: how long logs live, and who can read whose prompts at work.
+- Normalized schema details: which optional fields each adapter can actually supply today.
