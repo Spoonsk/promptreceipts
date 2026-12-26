@@ -16,7 +16,7 @@ model. promptreceipts keeps the receipts:
    agent up to test locally) survives; the secret does not.
 3. **Attach the log to the commits it produced** via a post-commit hook:
    identifiers in a commit trailer, the full redacted transcript in git
-   notes / shadow refs. The log travels with the code, and the commit
+   notes. The log travels with the code, and the commit
    message stays clean.
 4. **Surface it on the pull request** with example pipelines for Azure
    DevOps and GitHub — an easily reviewable prompt/model table. Presentation
@@ -30,14 +30,15 @@ model. promptreceipts keeps the receipts:
 
 Design stage. The architecture is settled enough to build a v1 proof of
 concept; there is no installable package yet. See
-[docs/architecture.md](docs/architecture.md) for the full design: capture
-adapters, the redaction policy and its test corpus, git-notes transport,
+[docs/architecture.md](docs/architecture.md) for the full design: capture,
+the redaction policy and its test corpus, git-notes transport,
 PR presentation, and the review step.
 
 ## Planned installation
 
-promptreceipts will ship as an npm package installed as a **dev dependency
-pinned per repo**, so every developer and CI pipeline runs the exact same
+promptreceipts will ship as a **single static binary** (Go) with thin
+per-ecosystem wrappers **pinned per repo** (npm dev dependency, pip package,
+or config pin), so every developer and CI pipeline runs the exact same
 redaction rules, upgraded through reviewed pull requests:
 
 ```bash
@@ -54,6 +55,7 @@ npx promptreceipts init   # adds the dev dependency, wires hooks, writes config
   self-redaction). A missing log is a finding, not a merge blocker.
 - **Human work first.** Built for reviewing human prompts; agent-orchestrated
   workflows reuse the same machinery.
+- **Open source, no monetization.** MIT, build-well-then-maintain.
 
 ## License
 

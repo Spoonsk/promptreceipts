@@ -27,8 +27,11 @@ repo, including Python, Go, and .NET repos. That defeats the purpose.
 - `init` is a convenience entry point (`npx promptreceipts init` or the
   binary itself): it installs the appropriate wrapper/pin, wires git hooks,
   and writes repo config.
-- Capture adapters ship inside the binary behind subcommands/flags, so a
-  repo only enables the harness it uses (Copilot, OpenCode, Claude Code).
+- Capture ships inside the binary behind subcommands/flags, so a repo only
+  enables the harness it uses (Copilot, OpenCode, Claude Code). Amended
+  2026-12-25: one capture integration with per-harness field mappers behind
+  an internal interface, not separate adapters, if the borrowed capture
+  layer covers both launch harnesses (see architecture.md).
 
 ## Consequences
 
